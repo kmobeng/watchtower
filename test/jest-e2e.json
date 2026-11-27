@@ -6,6 +6,7 @@
   "rootDir": ".",
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
+  "setupFilesAfterEnv": ["<rootDir>/setup/clear-throttle.ts"],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
   }
