@@ -60,6 +60,28 @@ $ npm run build
 $ npm run start:prod
 ```
 
+## Health checks
+
+Two unprefixed endpoints:
+
+| Method | Path      | Purpose                                                   |
+| ------ | --------- | --------------------------------------------------------- |
+| `GET`  | `/`       | Liveness: returns `Hello World!`                          |
+| `GET`  | `/health` | Readiness: checks Postgres and Redis, `200` or `503`      |
+
+`/health` runs `SELECT 1` against Postgres and `PING` against Redis in parallel,
+each bounded at 1.5 seconds. It returns `200` with `status: "ok"` when both are
+up and `503` with `status: "error"` when either is down, so an orchestrator can
+restart or stop routing to an unhealthy replica. `Cache-Control: no-store` and a
+throttling opt-out keep probe traffic from being cached or rate-limited.
+
+```bash
+$ curl -s http://localhost:3000/health
+```
+
+The image `HEALTHCHECK` calls `/health`. A container whose database or Redis is
+unreachable is reported unhealthy.
+
 ## How checks work
 
 Each monitor chooses how it is probed:

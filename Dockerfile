@@ -36,7 +36,7 @@ USER node
 EXPOSE 3000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-  CMD wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
 
 # Overridden to `node dist/src/worker.js` by the worker service.
 CMD ["node", "dist/src/main.js"]

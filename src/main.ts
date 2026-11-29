@@ -22,7 +22,9 @@ async function bootstrap() {
   app.use(cookieParser());
 
   app.setGlobalPrefix('api/v1', {
-    exclude: ['/'],
+    // `/` is the liveness/back-compat probe; `/health` is the deep readiness
+    // probe. Both must stay unprefixed for Docker and external probes.
+    exclude: ['/', '/health'],
   });
 
   app.useGlobalFilters(new AllExceptionsFilter());

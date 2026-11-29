@@ -21,6 +21,7 @@ import { NotificationChannelsModule } from './notification-channels/notification
 import { RollupsModule } from './rollups/rollups.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { StatusPagesModule } from './status-pages/status-pages.module';
+import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { StatusPagesModule } from './status-pages/status-pages.module';
     RollupsModule,
     DashboardModule,
     StatusPagesModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [
