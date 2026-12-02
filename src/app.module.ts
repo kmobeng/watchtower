@@ -22,11 +22,13 @@ import { RollupsModule } from './rollups/rollups.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { StatusPagesModule } from './status-pages/status-pages.module';
 import { HealthModule } from './health/health.module';
+import { validateEnv } from './common/config/validate-env';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnv,
     }),
     ThrottlerModule.forRootAsync({
       imports: [RedisModule],

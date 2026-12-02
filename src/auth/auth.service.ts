@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { RegisterDto } from './dto/register.dto';
@@ -14,6 +15,14 @@ import { OutboxService } from '../outbox/outbox.service';
 import { ConfigService } from '@nestjs/config';
 import { RedisService } from '../redis/redis.service';
 import { TokenStoreService } from '../redis/token-store.service';
+
+/**
+ * A real bcrypt hash (cost 12, same as stored passwords) of a random string
+ * nobody knows. Comparing against it when the email is unknown makes the miss
+ * cost the same as a wrong password.
+ */
+const DUMMY_PASSWORD_HASH =
+  '$2b$12$eLcdgmNI.7ry9CstjNr0i.Rh329vuvnip./SGiG5H0XrJ0QTimBse';
 
 @Injectable()
 export class AuthService {
@@ -120,8 +129,15 @@ export class AuthService {
       where: { email },
     });
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
-      throw new ConflictException('Invalid email or password');
+    // Always pay for one bcrypt compare. Skipping it for unknown emails makes
+    // those responses ~100x faster, which reveals which emails are registered.
+    const passwordMatches = await bcrypt.compare(
+      password,
+      user?.password ?? DUMMY_PASSWORD_HASH,
+    );
+
+    if (!user || !passwordMatches) {
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     const refreshToken = this.tokenUtils.generateRefreshToken({
@@ -171,7 +187,7 @@ export class AuthService {
     });
 
     if (!refreshTokenRecord || refreshTokenRecord.expiresAt < new Date()) {
-      throw new ConflictException('Invalid or expired refresh token');
+      throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
     const accessPayload = {
@@ -182,9 +198,6 @@ export class AuthService {
       isEmailVerified: refreshTokenRecord.user.isEmailVerified,
     };
 
-    const newAccessToken =
-      await this.tokenUtils.generateAccessToken(accessPayload);
-
     const newRefreshToken = this.tokenUtils.generateRefreshToken({
       sub: refreshTokenRecord.user.id,
     });
@@ -194,8 +207,11 @@ export class AuthService {
       .update(newRefreshToken)
       .digest('hex');
 
-    await this.prismaService.refreshToken.update({
-      where: { id: refreshTokenRecord.id },
+    // Rotate only if the row still holds the token we were given. With a
+    // plain update-by-id, two concurrent refreshes with one token would both
+    // "win" and each get a new token, though only the last one stays valid.
+    const rotated = await this.prismaService.refreshToken.updateMany({
+      where: { id: refreshTokenRecord.id, token: hashRefreshToken },
       data: {
         token: newHashedRefreshToken,
         expiresAt: new Date(
@@ -208,6 +224,14 @@ export class AuthService {
         ),
       },
     });
+
+    if (rotated.count === 0) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    // Issued only after the rotation is won, so a losing request gets nothing.
+    const newAccessToken =
+      await this.tokenUtils.generateAccessToken(accessPayload);
 
     return {
       accessToken: newAccessToken,

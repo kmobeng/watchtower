@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
-import { PrismaService } from '../prisma.service';
+import { PrismaModule } from '../prisma.module';
 import { RedisModule } from '../redis/redis.module';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
 
 @Module({
-  imports: [RedisModule],
+  imports: [PrismaModule, RedisModule],
   controllers: [HealthController],
-  providers: [HealthService, PrismaService],
+  providers: [HealthService],
 })
 export class HealthModule {}

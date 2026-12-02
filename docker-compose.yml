@@ -9,9 +9,11 @@ x-app-environment: &app-environment
   APP_URL: "${APP_URL:-http://localhost:3000}"
   DATABASE_URL: postgresql://postgres:postgres@postgres:5432/watchtower
   REDIS_URL: redis://redis:6379
-  JWT_SECRET: "${JWT_SECRET:-change-me}"
+  # No defaults on purpose: a known signing key lets anyone forge tokens.
+  # Generate each with e.g. `openssl rand -hex 32`; they must differ.
+  JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -hex 32)}"
   JWT_EXPIRES_IN: "${JWT_EXPIRES_IN:-15m}"
-  REFRESH_JWT_SECRET: "${REFRESH_JWT_SECRET:-change-me}"
+  REFRESH_JWT_SECRET: "${REFRESH_JWT_SECRET:?Set REFRESH_JWT_SECRET in .env (a different value)}"
   REFRESH_JWT_EXPIRES_IN: "${REFRESH_JWT_EXPIRES_IN:-14d}"
   REFRESH_JWT_COOKIE_EXPIRES_IN: "${REFRESH_JWT_COOKIE_EXPIRES_IN:-14}"
   # `dev` writes to Mailpit below; set resend/twilio for real delivery.

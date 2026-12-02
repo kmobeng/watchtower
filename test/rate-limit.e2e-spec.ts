@@ -50,7 +50,7 @@ describe('Rate limiting (live Redis)', () => {
         .send({ email: 'nobody@watchtower.local', password: 'password123' });
 
       // Bad credentials: the guard counts the request before the service runs.
-      expect(response.status).toBe(409);
+      expect(response.status).toBe(401);
     }
 
     const blocked = await request(app.getHttpServer())

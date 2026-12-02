@@ -1,5 +1,8 @@
 import type { RedisService } from './redis.service';
-import { TokenStoreService } from './token-store.service';
+import {
+  EMAIL_CODE_MAX_ATTEMPTS,
+  TokenStoreService,
+} from './token-store.service';
 
 const TOKEN_TTL_SECONDS = 10 * 60;
 
@@ -7,13 +10,17 @@ describe('TokenStoreService', () => {
   let service: TokenStoreService;
   let client: {
     get: jest.Mock;
+    getdel: jest.Mock;
     set: jest.Mock;
     del: jest.Mock;
+    eval: jest.Mock;
   };
 
   beforeEach(() => {
     client = {
       get: jest.fn().mockResolvedValue(null),
+      getdel: jest.fn().mockResolvedValue(null),
+      eval: jest.fn().mockResolvedValue(0),
       set: jest.fn().mockResolvedValue('OK'),
       del: jest.fn().mockResolvedValue(1),
     };
@@ -35,8 +42,14 @@ describe('TokenStoreService', () => {
       );
     });
 
-    it('consumes a matching code exactly once', async () => {
-      client.get.mockResolvedValue('hash-abc');
+    it('resets the miss counter whenever a new code is issued', async () => {
+      await service.issueEmailVerificationCode('user-1', 'hash-abc');
+
+      expect(client.del).toHaveBeenCalledWith('verify-email-attempts:user-1');
+    });
+
+    it('checks the code atomically against the code and miss-counter keys', async () => {
+      client.eval.mockResolvedValue(1);
 
       const result = await service.consumeEmailVerificationCode(
         'user-1',
@@ -44,11 +57,21 @@ describe('TokenStoreService', () => {
       );
 
       expect(result).toBe(true);
-      expect(client.del).toHaveBeenCalledWith('verify-email:user-1');
+      expect(client.eval).toHaveBeenCalledWith(
+        expect.any(String),
+        2,
+        'verify-email:user-1',
+        'verify-email-attempts:user-1',
+        'hash-abc',
+        String(EMAIL_CODE_MAX_ATTEMPTS),
+      );
+      // Comparison and deletion happen inside the script, not as separate calls.
+      expect(client.get).not.toHaveBeenCalled();
+      expect(client.del).not.toHaveBeenCalled();
     });
 
-    it('rejects a mismatching code without deleting it so retries stay possible', async () => {
-      client.get.mockResolvedValue('hash-abc');
+    it('rejects a wrong, expired or exhausted code', async () => {
+      client.eval.mockResolvedValue(0);
 
       const result = await service.consumeEmailVerificationCode(
         'user-1',
@@ -56,17 +79,11 @@ describe('TokenStoreService', () => {
       );
 
       expect(result).toBe(false);
-      expect(client.del).not.toHaveBeenCalled();
     });
 
-    it('rejects when no code was issued or it already expired', async () => {
-      const result = await service.consumeEmailVerificationCode(
-        'user-1',
-        'hash-abc',
-      );
-
-      expect(result).toBe(false);
-      expect(client.del).not.toHaveBeenCalled();
+    it('caps guesses at a small number per issued code', () => {
+      expect(EMAIL_CODE_MAX_ATTEMPTS).toBeGreaterThan(0);
+      expect(EMAIL_CODE_MAX_ATTEMPTS).toBeLessThanOrEqual(10);
     });
 
     it('replacing an issue overwrites the previous code for that user', async () => {
@@ -160,16 +177,15 @@ describe('TokenStoreService', () => {
       );
     });
 
-    it('consumes by hash, returns the owner and clears both keys', async () => {
-      client.get.mockResolvedValueOnce('user-1');
+    it('consumes by hash atomically, returns the owner and clears the pointer', async () => {
+      client.getdel.mockResolvedValueOnce('user-1');
 
       const userId = await service.consumePasswordReset('hash-1');
 
       expect(userId).toBe('user-1');
-      expect(client.del).toHaveBeenCalledWith(
-        'reset-pw:hash-1',
-        'reset-pw-owner:user-1',
-      );
+      expect(client.getdel).toHaveBeenCalledWith('reset-pw:hash-1');
+      expect(client.get).not.toHaveBeenCalled();
+      expect(client.del).toHaveBeenCalledWith('reset-pw-owner:user-1');
     });
 
     it('returns null for an unknown or expired hash', async () => {

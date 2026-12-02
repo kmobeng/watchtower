@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ConflictException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
@@ -37,6 +38,7 @@ describe('AuthService', () => {
       findFirst: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       deleteMany: jest.Mock;
     };
     $transaction: jest.Mock;
@@ -87,6 +89,7 @@ describe('AuthService', () => {
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         deleteMany: jest.fn(),
       },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
@@ -269,12 +272,18 @@ describe('AuthService', () => {
 
     it('rejects an unknown email without revealing which part failed', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
       await expect(
         service.loginService('ghost@example.com', 'password123'),
-      ).rejects.toThrow(new ConflictException('Invalid email or password'));
+      ).rejects.toThrow(new UnauthorizedException('Invalid email or password'));
 
-      expect(bcrypt.compare).not.toHaveBeenCalled();
+      // Still runs one compare, so an unknown email takes as long as a wrong
+      // password and response time cannot be used to enumerate accounts.
+      expect(bcrypt.compare).toHaveBeenCalledTimes(1);
+      expect((bcrypt.compare as jest.Mock).mock.calls[0][1]).toMatch(
+        /^\$2b\$12\$/,
+      );
       expect(prisma.refreshToken.create).not.toHaveBeenCalled();
     });
 
@@ -285,7 +294,7 @@ describe('AuthService', () => {
 
       await expect(
         service.loginService(user.email, 'wrong-password'),
-      ).rejects.toThrow(new ConflictException('Invalid email or password'));
+      ).rejects.toThrow(new UnauthorizedException('Invalid email or password'));
 
       expect(prisma.refreshToken.create).not.toHaveBeenCalled();
     });
@@ -327,9 +336,13 @@ describe('AuthService', () => {
         sub: 'user-1',
       });
 
-      expect(prisma.refreshToken.update).toHaveBeenCalledTimes(1);
-      const updateArgs = prisma.refreshToken.update.mock.calls[0][0];
-      expect(updateArgs.where).toEqual({ id: 'rt-1' });
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledTimes(1);
+      const updateArgs = prisma.refreshToken.updateMany.mock.calls[0][0];
+      // Conditioned on the old hash, so only one concurrent rotation can win.
+      expect(updateArgs.where).toEqual({
+        id: 'rt-1',
+        token: sha256('old-raw-refresh-token'),
+      });
       expect(updateArgs.data.token).toBe(sha256('raw-refresh-token'));
       expect(updateArgs.data.expiresAt.getTime()).toBeGreaterThan(
         Date.now() + 6 * 24 * 60 * 60 * 1000,
@@ -347,10 +360,30 @@ describe('AuthService', () => {
       await expect(
         service.refreshTokenService(sha256('unknown'), 'user-1'),
       ).rejects.toThrow(
-        new ConflictException('Invalid or expired refresh token'),
+        new UnauthorizedException('Invalid or expired refresh token'),
       );
 
-      expect(prisma.refreshToken.update).not.toHaveBeenCalled();
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+      expect(tokenUtils.generateAccessToken).not.toHaveBeenCalled();
+    });
+
+    it('rejects the loser of a concurrent rotation and issues it no access token', async () => {
+      prisma.refreshToken.findFirst.mockResolvedValue({
+        id: 'rt-1',
+        userId: 'user-1',
+        token: sha256('old-raw-refresh-token'),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        user: makeUser(),
+      });
+      // Another request rotated the row between our read and our write.
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.refreshTokenService(sha256('old-raw-refresh-token'), 'user-1'),
+      ).rejects.toThrow(
+        new UnauthorizedException('Invalid or expired refresh token'),
+      );
+
       expect(tokenUtils.generateAccessToken).not.toHaveBeenCalled();
     });
   });

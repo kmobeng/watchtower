@@ -48,11 +48,11 @@ describe('logout-all verification (live Postgres + Redis)', () => {
     const deviceA = request.agent(app.getHttpServer());
     const deviceB = request.agent(app.getHttpServer());
 
-    // Unknown email stays silent-ish: 409, same as wrong password.
+    // Wrong password is 401, the same status as an unknown email.
     await deviceA
       .post('/api/v1/auth/login')
       .send({ email, password: 'wrong-password' })
-      .expect(409);
+      .expect(401);
 
     await deviceA
       .post('/api/v1/auth/register')
@@ -86,8 +86,8 @@ describe('logout-all verification (live Postgres + Redis)', () => {
       .expect(401);
 
     // Both refresh sessions must be gone (rows deleted).
-    await deviceB.post('/api/v1/auth/refresh').expect(409);
-    await deviceA.post('/api/v1/auth/refresh').expect(409);
+    await deviceB.post('/api/v1/auth/refresh').expect(401);
+    await deviceA.post('/api/v1/auth/refresh').expect(401);
 
     // A's own access token must die too.
     await deviceA

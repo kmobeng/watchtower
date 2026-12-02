@@ -2,6 +2,10 @@ import 'dotenv/config';
 import Redis from 'ioredis';
 import { clearThrottleKeys } from '../utils/throttle-keys';
 
+// E2E monitors target stub servers on 127.0.0.1, which production refuses
+// as an SSRF guard. Opt in for the test run only.
+process.env.CHECK_ALLOW_PRIVATE_TARGETS ??= 'true';
+
 let client: Redis | undefined;
 
 /**

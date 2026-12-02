@@ -70,6 +70,36 @@ describe('OutboxPoller', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('skips a tick while the previous one is still running', async () => {
+    let releaseFirst!: () => void;
+    findMany.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseFirst = () => resolve([makeEvent()]);
+        }),
+    );
+
+    const first = poller.dispatchOutboxEvents();
+    // Second cron tick fires before the first batch finished.
+    await poller.dispatchOutboxEvents();
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+
+    releaseFirst();
+    await first;
+
+    expect(enqueueEmailVerification).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs again once the previous tick has finished, even if it threw', async () => {
+    findMany.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(poller.dispatchOutboxEvents()).rejects.toThrow('db down');
+    await poller.dispatchOutboxEvents();
+
+    expect(findMany).toHaveBeenCalledTimes(2);
+  });
+
   it('does nothing when there are no pending events', async () => {
     await poller.dispatchOutboxEvents();
 

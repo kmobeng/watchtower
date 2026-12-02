@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { PrismaService } from '../prisma.service';
+import { PrismaModule } from '../prisma.module';
 import { EscalationPoliciesController } from './escalation-policies.controller';
 import { EscalationPoliciesService } from './escalation-policies.service';
 
 @Module({
-  imports: [AuthModule],
+  imports: [PrismaModule, AuthModule],
   controllers: [EscalationPoliciesController],
-  providers: [EscalationPoliciesService, PrismaService],
+  providers: [EscalationPoliciesService],
   exports: [EscalationPoliciesService],
 })
 export class EscalationPoliciesModule {}

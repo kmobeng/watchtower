@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { PrismaService } from '../prisma.service';
+import { PrismaModule } from '../prisma.module';
 import { RedisModule } from '../redis/redis.module';
 import { RollupSweepService } from './rollup-sweep.service';
 import { RollupsService } from './rollups.service';
@@ -10,8 +10,8 @@ import { RollupsService } from './rollups.service';
  * rollup crons.
  */
 @Module({
-  imports: [RedisModule],
-  providers: [PrismaService, RollupsService, RollupSweepService],
+  imports: [PrismaModule, RedisModule],
+  providers: [RollupsService, RollupSweepService],
   exports: [RollupsService],
 })
 export class RollupsModule {}

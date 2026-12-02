@@ -10,6 +10,11 @@ import { AllExceptionsFilter } from './common/filters/all-exception.filter';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Without this, SIGTERM (docker stop, rolling deploys) kills the process
+  // without running onModuleDestroy: Redis and Postgres connections are never
+  // closed and BullMQ workers are cut off mid-job.
+  app.enableShutdownHooks();
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

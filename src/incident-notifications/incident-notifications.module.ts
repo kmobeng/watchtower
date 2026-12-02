@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
-import { PrismaService } from '../prisma.service';
+import { PrismaModule } from '../prisma.module';
 import { SendersModule } from '../notification/senders/senders.module';
 import {
   INCIDENT_NOTIFICATIONS_QUEUE,
@@ -12,6 +12,7 @@ import { NotificationDeliveryService } from './notification-delivery.service';
 
 @Module({
   imports: [
+    PrismaModule,
     BullModule.registerQueue({
       name: INCIDENT_NOTIFICATIONS_QUEUE,
       defaultJobOptions: {
@@ -30,7 +31,6 @@ import { NotificationDeliveryService } from './notification-delivery.service';
     IncidentNotificationsProcessor,
     IncidentNotificationsReaper,
     NotificationDeliveryService,
-    PrismaService,
   ],
   exports: [IncidentNotificationsService],
 })

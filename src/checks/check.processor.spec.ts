@@ -19,6 +19,20 @@ describe('CheckProcessor', () => {
   let locks: { acquire: jest.Mock; release: jest.Mock };
   let flaps: { record: jest.Mock };
 
+  // fetch is mocked; skip the SSRF guard's DNS lookup so the suite never
+  // depends on the network. The guard itself is covered in check-http.spec.
+  const previousAllowPrivate = process.env.CHECK_ALLOW_PRIVATE_TARGETS;
+  beforeAll(() => {
+    process.env.CHECK_ALLOW_PRIVATE_TARGETS = 'true';
+  });
+  afterAll(() => {
+    if (previousAllowPrivate === undefined) {
+      delete process.env.CHECK_ALLOW_PRIVATE_TARGETS;
+    } else {
+      process.env.CHECK_ALLOW_PRIVATE_TARGETS = previousAllowPrivate;
+    }
+  });
+
   const fleet: FleetConfig = {
     regions: ['local'],
     region: 'local',

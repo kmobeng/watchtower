@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { PrismaService } from '../prisma.service';
+import { PrismaModule } from '../prisma.module';
 import { NotificationChannelsController } from './notification-channels.controller';
 import { NotificationChannelsService } from './notification-channels.service';
 
 @Module({
-  imports: [AuthModule],
+  imports: [PrismaModule, AuthModule],
   controllers: [NotificationChannelsController],
-  providers: [NotificationChannelsService, PrismaService],
+  providers: [NotificationChannelsService],
   exports: [NotificationChannelsService],
 })
 export class NotificationChannelsModule {}

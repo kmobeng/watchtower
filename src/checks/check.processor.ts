@@ -41,6 +41,18 @@ const MONITOR_STATE: Record<MonitorHealth, MonitorState> = {
 // Entrypoints import 'dotenv/config' first, before this module is loaded.
 const WORKER_REGION = process.env.CHECK_REGION?.trim() || DEFAULT_CHECK_REGION;
 
+/**
+ * Monitor URLs are user input. Unless explicitly allowed, the checker refuses
+ * loopback/private/link-local targets so users cannot probe the deployment's
+ * internal network or cloud metadata endpoint. Read per call so tests and
+ * operators can toggle it without re-importing the module.
+ */
+function allowPrivateTargets(): boolean {
+  return (
+    process.env.CHECK_ALLOW_PRIVATE_TARGETS?.trim().toLowerCase() === 'true'
+  );
+}
+
 @Processor(checkQueueName(WORKER_REGION))
 export class CheckProcessor extends WorkerHost {
   private readonly logger = new Logger(CheckProcessor.name);
@@ -142,6 +154,7 @@ export class CheckProcessor extends WorkerHost {
       monitor.url,
       monitor.timeoutMs,
       monitor.method,
+      { allowPrivateTargets: allowPrivateTargets() },
     );
     const classification = classifyCheck({
       statusCode: result.statusCode,

@@ -3,7 +3,10 @@ import { UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { TokenUtils } from './auth.util';
 
-const makeTokenUtils = (nodeEnv = 'test') => {
+const makeTokenUtils = (
+  nodeEnv = 'test',
+  overrides: Record<string, string> = {},
+) => {
   const configValues: Record<string, string> = {
     JWT_SECRET: 'test-access-secret',
     JWT_EXPIRES_IN: '15m',
@@ -11,6 +14,7 @@ const makeTokenUtils = (nodeEnv = 'test') => {
     REFRESH_JWT_EXPIRES_IN: '7d',
     REFRESH_JWT_COOKIE_EXPIRES_IN: '7',
     NODE_ENV: nodeEnv,
+    ...overrides,
   };
 
   const configService = {
@@ -124,6 +128,21 @@ describe('TokenUtils', () => {
     expect(() => tokenUtils.verifyRefreshToken(accessToken)).toThrow(
       UnauthorizedException,
     );
+    expect(() => tokenUtils.verifyAccessToken(refreshToken)).toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it('rejects a refresh token as an access token even if the secrets match', () => {
+    // Misconfiguration: one secret for both kinds. The signature would verify,
+    // so the claim check is what stops a 14-day refresh token from being used
+    // as a non-revocable access token.
+    const { tokenUtils } = makeTokenUtils('test', {
+      REFRESH_JWT_SECRET: 'test-access-secret',
+    });
+
+    const refreshToken = tokenUtils.generateRefreshToken({ sub: 'user-1' });
+
     expect(() => tokenUtils.verifyAccessToken(refreshToken)).toThrow(
       UnauthorizedException,
     );

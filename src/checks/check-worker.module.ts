@@ -1,5 +1,5 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { PrismaService } from '../prisma.service';
+import { PrismaModule } from '../prisma.module';
 import { IncidentService } from '../incidents/incident.service';
 import { IncidentEventsModule } from '../incidents/incident-events.module';
 import type { FleetConfig } from './check-regions';
@@ -21,9 +21,12 @@ export class CheckWorkerModule {
   static forRoot(fleet: FleetConfig): DynamicModule {
     return {
       module: CheckWorkerModule,
-      imports: [CheckSchedulingModule.forRoot(fleet), IncidentEventsModule],
+      imports: [
+        PrismaModule,
+        CheckSchedulingModule.forRoot(fleet),
+        IncidentEventsModule,
+      ],
       providers: [
-        PrismaService,
         IncidentService,
         CheckLockService,
         CheckProcessor,

@@ -102,14 +102,27 @@ export class TokenUtils {
   }
 
   verifyAccessToken(token: string): AccessJWTPayload {
+    let payload: AccessJWTPayload;
     try {
-      const payload = this.jwtService.verify<AccessJWTPayload>(token, {
+      payload = this.jwtService.verify<AccessJWTPayload>(token, {
         secret: this.configService.get('JWT_SECRET'),
       });
-      return payload;
     } catch (_error) {
       throw new UnauthorizedException('Invalid or expired access token');
     }
+
+    // A refresh token carries only `sub`/`jti`. If both secrets were ever the
+    // same, it would verify here and act as a 14-day access token that is not
+    // in the revocation registry. Require the access-only claims.
+    if (
+      typeof payload.sub !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.jti !== 'string'
+    ) {
+      throw new UnauthorizedException('Invalid or expired access token');
+    }
+
+    return payload;
   }
 
   verifyRefreshToken(token: string): RefreshJWTPayload {

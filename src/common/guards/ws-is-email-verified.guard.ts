@@ -13,7 +13,7 @@ export class WsIsEmailVerifiedGuard implements CanActivate {
 
     if (!user.isEmailVerified) {
       throw new WsException(
-        'Email not verified. Verify your email to place bids.',
+        'Email is not verified. Verify your email to access this resource.',
       );
     }
 

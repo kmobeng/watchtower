@@ -193,6 +193,7 @@ export class AuthController {
     };
   }
 
+  @Throttle({ default: { limit: 5, ttl: 15 * 60 * 1000 } })
   @UseGuards(JwtAuthGuard)
   @Post('request-email-verification')
   @HttpCode(HttpStatus.OK)
@@ -213,6 +214,9 @@ export class AuthController {
     };
   }
 
+  // The code store also burns a code after a few misses; this bounds how
+  // fast new codes can be requested and guessed in the first place.
+  @Throttle({ default: { limit: 10, ttl: 15 * 60 * 1000 } })
   @UseGuards(JwtAuthGuard)
   @Post('verify-email/:token')
   @HttpCode(HttpStatus.OK)

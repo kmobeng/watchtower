@@ -18,6 +18,7 @@ type OutboxEvent = {
 @Injectable()
 export class OutboxPoller {
   private readonly logger = new Logger(OutboxPoller.name);
+  private running = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -26,8 +27,27 @@ export class OutboxPoller {
     private readonly flaps: FlapDetectorService,
   ) {}
 
+  /**
+   * @nestjs/schedule fires every 5s whether or not the previous tick finished.
+   * A batch that takes longer (slow SMTP, Redis stall) would be re-read by the
+   * next tick while still unprocessed and dispatched twice: duplicate
+   * verification and reset emails. Skip the tick instead of overlapping.
+   */
   @Cron(CronExpression.EVERY_5_SECONDS)
   async dispatchOutboxEvents() {
+    if (this.running) {
+      return;
+    }
+
+    this.running = true;
+    try {
+      await this.dispatchBatch();
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async dispatchBatch() {
     const events = (await this.prisma.outboxEvent.findMany({
       where: { processedAt: null },
       orderBy: { createdAt: 'asc' },
