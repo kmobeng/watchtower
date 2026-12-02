@@ -28,7 +28,9 @@ x-app-environment: &app-environment
   TWILIO_FROM_NUMBER: "${TWILIO_FROM_NUMBER:-}"
   CHECK_REGIONS: "${CHECK_REGIONS:-local}"
   CHECK_QUORUM: "${CHECK_QUORUM:-1}"
-  WS_CORS_ORIGIN: "${WS_CORS_ORIGIN:-*}"
+  # Browser origins allowed on the /dashboard socket, comma-separated. Unset
+  # in production means same-origin only; set your dashboard's origin here.
+  WS_CORS_ORIGIN: "${WS_CORS_ORIGIN:-}"
 
 services:
   postgres:

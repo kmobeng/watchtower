@@ -6,7 +6,7 @@ import {
   IncidentFeedEvent,
   IncidentFeedMessage,
 } from '../incidents/incident-feed.events';
-import { DashboardGateway } from './dashboard.gateway';
+import { DashboardGateway, resolveWsCors } from './dashboard.gateway';
 
 const futureExp = () => Math.floor(Date.now() / 1000) + 60;
 
@@ -192,5 +192,36 @@ describe('DashboardGateway', () => {
     (gateway as any).server = undefined;
 
     expect(() => gateway.emitIncident(message)).not.toThrow();
+  });
+});
+
+describe('resolveWsCors', () => {
+  it('denies cross-origin connections in production when unset', () => {
+    expect(resolveWsCors({ NODE_ENV: 'production' })).toEqual({
+      origin: false,
+      credentials: false,
+    });
+  });
+
+  it('allows any origin outside production when unset', () => {
+    expect(resolveWsCors({ NODE_ENV: 'development' }).origin).toBe('*');
+  });
+
+  it('honours an explicit wildcard without credentials', () => {
+    expect(
+      resolveWsCors({ NODE_ENV: 'production', WS_CORS_ORIGIN: '*' }),
+    ).toEqual({ origin: '*', credentials: false });
+  });
+
+  it('splits an explicit origin list and allows credentials for it', () => {
+    expect(
+      resolveWsCors({
+        NODE_ENV: 'production',
+        WS_CORS_ORIGIN: 'https://app.example.com, https://admin.example.com',
+      }),
+    ).toEqual({
+      origin: ['https://app.example.com', 'https://admin.example.com'],
+      credentials: true,
+    });
   });
 });

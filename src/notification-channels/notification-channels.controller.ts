@@ -12,13 +12,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
+import { IsEmailVerifiedGuard } from '../common/guards/is-email-verified.guard';
 import { CurrentUser } from '../common/decorators/currentUser.decorator';
 import type { AccessJWTPayload } from '../common/interfaces/jwt.interface';
 import { CreateNotificationChannelDto } from './dto/create-notification-channel.dto';
 import { UpdateNotificationChannelDto } from './dto/update-notification-channel.dto';
 import { NotificationChannelsService } from './notification-channels.service';
 
-@UseGuards(JwtAuthGuard)
+// Verified email required: these routes create monitors that make outbound
+// requests and channels that send email/SMS. Without the gate, a throwaway
+// account could use them to send alerts to addresses it does not own.
+@UseGuards(JwtAuthGuard, IsEmailVerifiedGuard)
 @Controller('notification-channels')
 export class NotificationChannelsController {
   constructor(

@@ -11,6 +11,7 @@ import { RollupsService } from '../src/rollups/rollups.service';
 import { RollupSweepService } from '../src/rollups/rollup-sweep.service';
 import { HOUR_MS, truncateToBucket } from '../src/rollups/bucket';
 import { RollupGranularity } from '../generated/prisma/client';
+import { registerVerifiedUser } from './utils/verified-user';
 
 describe('Uptime rollups (live Postgres + Redis)', () => {
   let app: INestApplication;
@@ -64,11 +65,13 @@ describe('Uptime rollups (live Postgres + Redis)', () => {
     rollups = app.get(RollupsService);
     sweep = app.get(RollupSweepService);
 
-    const owner = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email: ownerEmail, password, name: 'Rollup Owner' })
-      .expect(201);
-    ownerToken = owner.body.token;
+    ownerToken = (
+      await registerVerifiedUser(app, prisma, {
+        email: ownerEmail,
+        password,
+        name: 'Rollup Owner',
+      })
+    ).token;
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')

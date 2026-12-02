@@ -22,6 +22,7 @@ import { RollupsModule } from './rollups/rollups.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { StatusPagesModule } from './status-pages/status-pages.module';
 import { HealthModule } from './health/health.module';
+import { RetentionModule } from './retention/retention.module';
 import { validateEnv } from './common/config/validate-env';
 
 @Module({
@@ -58,6 +59,7 @@ import { validateEnv } from './common/config/validate-env';
     DashboardModule,
     StatusPagesModule,
     HealthModule,
+    RetentionModule,
   ],
   controllers: [AppController],
   providers: [

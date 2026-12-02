@@ -23,6 +23,7 @@ import {
   flapActiveKey,
 } from '../src/flapping/flap-detector.service';
 import type { FleetConfig } from '../src/checks/check-regions';
+import { registerVerifiedUser } from './utils/verified-user';
 
 describe('Flapping detection (live Postgres + Redis)', () => {
   let app: INestApplication;
@@ -86,11 +87,13 @@ describe('Flapping detection (live Postgres + Redis)', () => {
     poller = app.get(OutboxPoller);
     flaps = app.get(FlapDetectorService);
 
-    const reg = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email, password, name: 'Flapper' })
-      .expect(201);
-    token = reg.body.token;
+    token = (
+      await registerVerifiedUser(app, prisma, {
+        email,
+        password,
+        name: 'Flapper',
+      })
+    ).token;
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     const channel = await prisma.notificationChannel.create({

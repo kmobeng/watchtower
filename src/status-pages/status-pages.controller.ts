@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/currentUser.decorator';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
+import { IsEmailVerifiedGuard } from '../common/guards/is-email-verified.guard';
 import type { AccessJWTPayload } from '../common/interfaces/jwt.interface';
 import { CreateStatusPageDto } from './dto/create-status-page.dto';
 import { UpdateStatusPageDto } from './dto/update-status-page.dto';
@@ -23,7 +24,10 @@ import { StatusPagesService } from './status-pages.service';
  * read owns `GET /status-pages/:slug`, and two param routes at the same depth
  * would collide. The list endpoint is enough for an editor.
  */
-@UseGuards(JwtAuthGuard)
+// Verified email required: these routes create monitors that make outbound
+// requests and channels that send email/SMS. Without the gate, a throwaway
+// account could use them to send alerts to addresses it does not own.
+@UseGuards(JwtAuthGuard, IsEmailVerifiedGuard)
 @Controller('status-pages')
 export class StatusPagesController {
   constructor(private readonly statusPages: StatusPagesService) {}

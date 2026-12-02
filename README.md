@@ -11,8 +11,14 @@ The whole stack — Postgres, Redis, Mailpit, the API, a checker worker, and a
 one-shot migration step — runs from the repo root:
 
 ```bash
+# compose refuses to start without these; they must differ
+$ echo "JWT_SECRET=$(openssl rand -hex 32)" >> .env
+$ echo "REFRESH_JWT_SECRET=$(openssl rand -hex 32)" >> .env
 $ docker compose up --build
 ```
+
+In production the API also refuses to boot when either secret is a placeholder,
+shorter than 32 characters, or equal to the other.
 
 `migrate` applies pending Prisma migrations and exits; `api` and `worker` only
 start once it succeeds. The API is on http://localhost:3000 and Mailpit on
@@ -82,6 +88,17 @@ $ curl -s http://localhost:3000/health
 The image `HEALTHCHECK` calls `/health`. A container whose database or Redis is
 unreachable is reported unhealthy.
 
+## Email verification
+
+Monitors, notification channels, escalation policies and status-page
+management require a verified email and answer `403` until then. These routes
+make outbound requests and send email and SMS, so a throwaway account must not
+be able to point alerts at addresses it does not own. Verify with the 6-digit
+code from `POST /api/v1/auth/request-email-verification`, sent to
+`POST /api/v1/auth/verify-email/:code`; the response carries a new access
+token with the verified claim. A code dies after 5 wrong guesses. Incidents,
+the live dashboard and public status pages stay open to any signed-in user.
+
 ## How checks work
 
 Each monitor chooses how it is probed:
@@ -107,6 +124,13 @@ early only when an attempt fails so BullMQ's retry can run.
 `CHECK_LOCK_TTL_SECONDS` (default 300) controls how long a successful claim is
 retained.
 
+Monitor URLs are user input, so the worker refuses targets that are, or resolve
+to, loopback, private, link-local or other internal addresses (including the
+cloud metadata endpoint `169.254.169.254`). Redirects are followed manually, up
+to 5 hops, and every hop is re-checked. Refused checks are recorded down with
+cause `blocked_target`. Set `CHECK_ALLOW_PRIVATE_TARGETS=true` only for local
+development against services on your own machine; the e2e suite sets it.
+
 ## Flapping detection
 
 Each verdict is recorded in Redis as an up/down transition for its monitor. More
@@ -119,8 +143,7 @@ expose the computed `flapping` boolean.
 
 ## Uptime rollups
 
-Raw checks grow without bound, so graphs read from a pre-aggregated table
-instead of scanning history. `check_rollups` stores additive counters per
+Graphs read from a pre-aggregated table instead of scanning raw checks. `check_rollups` stores additive counters per
 monitor, region, granularity (`HOUR`/`DAY`) and UTC bucket start: check count,
 up count, and the response-time sum of successful checks. Uptime percentage and
 average response time are derived on read, so combining regions cannot
@@ -157,6 +180,19 @@ $ npm run rollup:backfill -- --granularity hour
 $ npm run rollup:backfill -- --granularity day \
     --from 2026-01-01T00:00:00Z --to 2026-03-01T00:00:00Z
 ```
+
+## Data retention
+
+A nightly job (03:30 UTC, API process only, one instance at a time via a Redis
+lock) deletes raw checks older than `CHECK_RETENTION_DAYS` (default 30, minimum
+3 so the daily rollup's two-day recompute window is never cut short) and
+dispatched outbox events older than `OUTBOX_RETENTION_DAYS` (default 7). Rollups
+are kept, so uptime history outlives the raw rows. Deletes run in batches of
+5,000 with a per-run cap; a large first-time backlog drains over a few nights.
+
+Outbox payloads lose their verification codes and reset tokens as soon as the
+email is queued, so the database never holds a usable credential after
+dispatch.
 
 ## Live dashboard feed
 
@@ -198,8 +234,9 @@ The worker opens and resolves incidents, so it publishes to the Redis channel
 `dashboard:incident-events`. Every API instance subscribes and fans the message
 out to its own sockets. Publishing is best-effort: the database transition is
 already committed, and a reconnecting client recovers from the snapshot.
-`WS_CORS_ORIGIN` (comma-separated) controls the namespace's allowed origins and
-defaults to `*`.
+`WS_CORS_ORIGIN` (comma-separated) controls the namespace's allowed origins.
+When unset it allows any origin outside production and only same-origin in
+production; set it explicitly to your dashboard's origin when deploying.
 
 ## Public status pages
 

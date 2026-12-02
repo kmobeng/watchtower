@@ -9,6 +9,7 @@ import { PrismaService } from '../src/prisma.service';
 import { AllExceptionsFilter } from '../src/common/filters/all-exception.filter';
 import { HOUR_MS, truncateToBucket } from '../src/rollups/bucket';
 import { IncidentStatus, RollupGranularity } from '../generated/prisma/client';
+import { registerVerifiedUser } from './utils/verified-user';
 
 describe('Public status pages (live Postgres + Redis)', () => {
   let app: INestApplication;
@@ -61,11 +62,13 @@ describe('Public status pages (live Postgres + Redis)', () => {
 
     prisma = app.get(PrismaService);
 
-    const owner = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email: ownerEmail, password, name: 'Status Owner' })
-      .expect(201);
-    ownerToken = owner.body.token;
+    ownerToken = (
+      await registerVerifiedUser(app, prisma, {
+        email: ownerEmail,
+        password,
+        name: 'Status Owner',
+      })
+    ).token;
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')

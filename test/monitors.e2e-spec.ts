@@ -16,6 +16,7 @@ import type { CheckLockService } from '../src/checks/check-lock.service';
 import { IncidentService } from '../src/incidents/incident.service';
 import { FlapDetectorService } from '../src/flapping/flap-detector.service';
 import type { FleetConfig } from '../src/checks/check-regions';
+import { registerVerifiedUser } from './utils/verified-user';
 
 describe('Monitors (live Postgres + Redis)', () => {
   let app: INestApplication;
@@ -25,6 +26,7 @@ describe('Monitors (live Postgres + Redis)', () => {
   const ts = Date.now();
   const emailA = `monitors-a-${ts}@watchtower.local`;
   const emailB = `monitors-b-${ts}@watchtower.local`;
+  const emailUnverified = `monitors-unverified-${ts}@watchtower.local`;
   const password = 'Password123!';
   let tokenA: string;
   let tokenB: string;
@@ -54,25 +56,48 @@ describe('Monitors (live Postgres + Redis)', () => {
     prisma = app.get(PrismaService);
     scheduler = app.get(CheckSchedulerService);
 
-    const regA = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email: emailA, password, name: 'MonA' })
-      .expect(201);
-    tokenA = regA.body.token;
+    tokenA = (
+      await registerVerifiedUser(app, prisma, {
+        email: emailA,
+        password,
+        name: 'MonA',
+      })
+    ).token;
 
-    const regB = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email: emailB, password, name: 'MonB' })
-      .expect(201);
-    tokenB = regB.body.token;
+    tokenB = (
+      await registerVerifiedUser(app, prisma, {
+        email: emailB,
+        password,
+        name: 'MonB',
+      })
+    ).token;
   });
 
   afterAll(async () => {
     // Monitors cascade-delete with their users (onDelete: Cascade).
     await prisma.user.deleteMany({
-      where: { email: { in: [emailA, emailB] } },
+      where: { email: { in: [emailA, emailB, emailUnverified] } },
     });
     await app.close();
+  });
+
+  it('refuses management routes until the email is verified', async () => {
+    const reg = await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({ email: emailUnverified, password, name: 'Unverified' })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/monitors')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({ url: 'https://example.com/unverified', intervalSeconds: 300 })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/notification-channels')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({ type: 'EMAIL', destination: 'victim@example.com' })
+      .expect(403);
   });
 
   it('creates a monitor with defaults', async () => {

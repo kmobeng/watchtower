@@ -2,7 +2,7 @@ import type { PrismaService } from '../prisma.service';
 import type { NotificationService } from '../notification/notification.service';
 import type { IncidentNotificationsService } from '../incident-notifications/incident-notifications.service';
 import type { FlapDetectorService } from '../flapping/flap-detector.service';
-import { OutboxPoller } from './outbox-poller';
+import { OutboxPoller, scrubSecrets } from './outbox-poller';
 
 const makeEvent = (overrides: Record<string, any> = {}) => ({
   id: 'event-1',
@@ -193,13 +193,20 @@ describe('OutboxPoller', () => {
     await poller.dispatchOutboxEvents();
 
     expect(update).toHaveBeenCalledTimes(2);
+    // Credentials are dropped from the stored payload once dispatched.
     expect(update).toHaveBeenNthCalledWith(1, {
       where: { id: 'event-1' },
-      data: { processedAt: expect.any(Date) },
+      data: {
+        processedAt: expect.any(Date),
+        payload: { email: 'jane@example.com' },
+      },
     });
     expect(update).toHaveBeenNthCalledWith(2, {
       where: { id: 'event-2' },
-      data: { processedAt: expect.any(Date) },
+      data: {
+        processedAt: expect.any(Date),
+        payload: { email: 'john@example.com' },
+      },
     });
   });
 
@@ -227,7 +234,10 @@ describe('OutboxPoller', () => {
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith({
       where: { id: 'event-2' },
-      data: { processedAt: expect.any(Date) },
+      data: {
+        processedAt: expect.any(Date),
+        payload: { email: 'john@example.com' },
+      },
     });
   });
 
@@ -241,7 +251,10 @@ describe('OutboxPoller', () => {
     expect(loggerWarn).toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith({
       where: { id: 'event-1' },
-      data: { processedAt: expect.any(Date) },
+      data: {
+        processedAt: expect.any(Date),
+        payload: { email: 'jane@example.com' },
+      },
     });
   });
 
@@ -294,5 +307,27 @@ describe('OutboxPoller', () => {
     expect(flaps.isFlapping).toHaveBeenCalledWith('mon-1');
     expect(enqueueIncidentNotification).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('scrubSecrets', () => {
+  it.each([
+    ['user-registered', { email: 'a@x.io', verificationToken: '123456' }],
+    ['password-reset-requested', { email: 'a@x.io', resetToken: 'abc' }],
+    ['email-verification-requested', { email: 'a@x.io', token: '654321' }],
+  ])('removes the credential from %s payloads', (_type, payload) => {
+    expect(scrubSecrets(payload)).toEqual({ email: 'a@x.io' });
+  });
+
+  it('returns null when there is nothing to scrub, so the row is not rewritten', () => {
+    expect(
+      scrubSecrets({ incidentId: 'inc-1', notifyChannelId: 'ch-1', step: 0 }),
+    ).toBeNull();
+  });
+
+  it('does not mutate the original payload', () => {
+    const payload = { email: 'a@x.io', resetToken: 'abc' };
+    scrubSecrets(payload);
+    expect(payload.resetToken).toBe('abc');
   });
 });

@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
+import { IsEmailVerifiedGuard } from '../common/guards/is-email-verified.guard';
 import { CurrentUser } from '../common/decorators/currentUser.decorator';
 import type { AccessJWTPayload } from '../common/interfaces/jwt.interface';
 import { CreateMonitorDto } from './dto/create-monitor.dto';
@@ -26,7 +27,10 @@ import { RollupsService } from '../rollups/rollups.service';
 import { UpdateMonitorDto } from './dto/update-monitor.dto';
 import { MonitorsService } from './monitors.service';
 
-@UseGuards(JwtAuthGuard)
+// Verified email required: these routes create monitors that make outbound
+// requests and channels that send email/SMS. Without the gate, a throwaway
+// account could use them to send alerts to addresses it does not own.
+@UseGuards(JwtAuthGuard, IsEmailVerifiedGuard)
 @Controller('monitors')
 export class MonitorsController {
   constructor(

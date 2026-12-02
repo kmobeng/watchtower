@@ -17,6 +17,7 @@ import type {
   DashboardSnapshot,
   IncidentFeedMessage,
 } from '../src/incidents/incident-feed.events';
+import { registerVerifiedUser } from './utils/verified-user';
 
 describe('Live dashboard feed (live Postgres + Redis)', () => {
   let app: INestApplication;
@@ -136,11 +137,13 @@ describe('Live dashboard feed (live Postgres + Redis)', () => {
 
     await app.get(DashboardSubscriberService).whenReady();
 
-    const reg = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email, password, name: 'Dashboard' })
-      .expect(201);
-    token = reg.body.token;
+    token = (
+      await registerVerifiedUser(app, prisma, {
+        email,
+        password,
+        name: 'Dashboard',
+      })
+    ).token;
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     userId = user.id;

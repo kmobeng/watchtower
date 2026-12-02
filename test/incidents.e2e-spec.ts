@@ -16,6 +16,7 @@ import type { CheckLockService } from '../src/checks/check-lock.service';
 import { IncidentService } from '../src/incidents/incident.service';
 import { FlapDetectorService } from '../src/flapping/flap-detector.service';
 import type { FleetConfig } from '../src/checks/check-regions';
+import { registerVerifiedUser } from './utils/verified-user';
 
 describe('Incidents (live Postgres + Redis)', () => {
   let app: INestApplication;
@@ -80,17 +81,21 @@ describe('Incidents (live Postgres + Redis)', () => {
       } satisfies FleetConfig,
     );
 
-    const regA = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email: emailA, password, name: 'IncA' })
-      .expect(201);
-    tokenA = regA.body.token;
+    tokenA = (
+      await registerVerifiedUser(app, prisma, {
+        email: emailA,
+        password,
+        name: 'IncA',
+      })
+    ).token;
 
-    const regB = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({ email: emailB, password, name: 'IncB' })
-      .expect(201);
-    tokenB = regB.body.token;
+    tokenB = (
+      await registerVerifiedUser(app, prisma, {
+        email: emailB,
+        password,
+        name: 'IncB',
+      })
+    ).token;
   });
 
   afterAll(async () => {

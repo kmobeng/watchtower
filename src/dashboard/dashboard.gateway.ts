@@ -22,13 +22,37 @@ const DASHBOARD_NAMESPACE = '/dashboard';
 const SNAPSHOT_EVENT = 'dashboard:snapshot';
 const ERROR_EVENT = 'dashboard:error';
 
-function corsOrigin(): string | string[] {
-  const raw = process.env.WS_CORS_ORIGIN?.trim();
-  if (!raw || raw === '*') return '*';
-  return raw
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+/**
+ * Allowed browser origins for the dashboard namespace.
+ *
+ * Unset used to mean `*` everywhere, so a production deploy that forgot the
+ * variable let any website open the feed on a visitor's behalf. Now unset
+ * means `*` only outside production; in production it means same-origin only
+ * (`false`). An explicit `*` is still honoured as a deliberate choice.
+ */
+export function resolveWsCors(env: NodeJS.ProcessEnv = process.env): {
+  origin: boolean | string | string[];
+  credentials: boolean;
+} {
+  const raw = env.WS_CORS_ORIGIN?.trim();
+
+  if (!raw) {
+    return env.NODE_ENV === 'production'
+      ? { origin: false, credentials: false }
+      : { origin: '*', credentials: false };
+  }
+
+  // Browsers reject credentialed requests to a wildcard origin anyway, and
+  // auth here is a bearer token, not a cookie.
+  if (raw === '*') return { origin: '*', credentials: false };
+
+  return {
+    origin: raw
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+    credentials: true,
+  };
 }
 
 type DashboardClientData = {
@@ -47,7 +71,7 @@ type DashboardClientData = {
 @UseFilters(WsExceptionFilter)
 @WebSocketGateway({
   namespace: DASHBOARD_NAMESPACE,
-  cors: { origin: corsOrigin(), credentials: true },
+  cors: resolveWsCors(),
 })
 export class DashboardGateway
   implements OnGatewayConnection, OnGatewayDisconnect
